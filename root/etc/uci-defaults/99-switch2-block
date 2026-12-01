@@ -2,6 +2,7 @@
 
 chmod +x /usr/libexec/switch2-block/apply.sh
 chmod +x /usr/libexec/switch2-block/test.sh
+chmod +x /usr/libexec/switch2-block/test_redirect.sh
 chmod +x /etc/init.d/switch2-block
 
 # 仅在首次安装未初始化时自动探测当前 LAN 网段，防止系统升级覆盖用户自定义配置
