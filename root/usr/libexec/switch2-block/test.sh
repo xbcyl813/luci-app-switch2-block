@@ -45,7 +45,18 @@ else
 fi
 
 TMP_RESP="/tmp/switch2_ctest_resp.$$"
-curl -s -i --noproxy '*' --connect-timeout 3 -m 5 -H "Host: $FIRST_DOMAIN" "http://$SPOOF_IP" 2>&1 | tr -d '\r' > "$TMP_RESP"
+: > "$TMP_RESP"
+
+if command -v curl >/dev/null 2>&1; then
+	curl -s -i --noproxy '*' --connect-timeout 3 -m 5 -H "Host: $FIRST_DOMAIN" "http://$SPOOF_IP" 2>&1 | tr -d '\r' > "$TMP_RESP"
+elif command -v uclient-fetch >/dev/null 2>&1; then
+	BODY_TMP="/tmp/switch2_ctest_body.$$"
+	if uclient-fetch -q -T 5 --header="Host: $FIRST_DOMAIN" -O "$BODY_TMP" "http://$SPOOF_IP" 2>/dev/null; then
+		printf "HTTP/1.1 200 OK (via uclient-fetch)\nContent-Type: text/plain\n\n" > "$TMP_RESP"
+		cat "$BODY_TMP" >> "$TMP_RESP"
+	fi
+	rm -f "$BODY_TMP"
+fi
 
 echo "=== HTTP_HEADER ==="
 awk 'BEGIN{hdr=1} /^$/{hdr=0; exit} hdr{print}' "$TMP_RESP"
