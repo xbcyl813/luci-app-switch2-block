@@ -27,6 +27,34 @@ detect_lan_ip() {
 	echo "$ip"
 }
 
+detect_lan_prefix_len() {
+	local raw_ip cidr plen
+	raw_ip=$(uci -q get network.lan.ipaddr | awk '{print $1}')
+	cidr=$(echo "$raw_ip" | awk -F'/' '{print $2}')
+	case "$cidr" in
+		''|*[!0-9]*)
+			plen=$(ip -4 addr show br-lan 2>/dev/null | awk '/inet / {print $2}' | cut -d'/' -f2 | head -n1)
+			;;
+		*)
+			plen="$cidr"
+			;;
+	esac
+	if [ -z "$plen" ] || [ "$plen" -lt 8 ] || [ "$plen" -gt 30 ]; then
+		plen="24"
+	fi
+	echo "$plen"
+}
+
+get_main_uhttpd_sec() {
+	if uci -q get uhttpd.main >/dev/null 2>&1; then
+		echo "main"
+	elif uci -q get uhttpd.@uhttpd[0] >/dev/null 2>&1; then
+		echo "@uhttpd[0]"
+	else
+		echo "main"
+	fi
+}
+
 derive_spoof_ip() {
 	local lan_ip="$1"
 	[ -z "$lan_ip" ] && return
@@ -89,7 +117,6 @@ EOF
 		chmod +x "$CGI_FILE"
 	fi
 }
-
 
 is_empty_uci_section() {
 	local sec_path="$1"
@@ -162,30 +189,32 @@ cleanup_dhcp() {
 }
 
 cleanup_uhttpd() {
+	local uhttpd_sec
+	uhttpd_sec=$(get_main_uhttpd_sec)
 	uci -q delete uhttpd.nintendo_ctest
-	if [ "$(uci -q get uhttpd.main._switch2_managed)" = "1" ]; then
+	if [ "$(uci -q get uhttpd.${uhttpd_sec}._switch2_managed)" = "1" ]; then
 		local orig_list orig_redir old_ifs="$IFS"
 		orig_list=$(uci -q -d '
-' get uhttpd.main._sw2_orig_listen 2>/dev/null)
-		orig_redir=$(uci -q get uhttpd.main._sw2_orig_redir)
-		uci -q delete uhttpd.main.listen_http
+' get uhttpd.${uhttpd_sec}._sw2_orig_listen 2>/dev/null)
+		orig_redir=$(uci -q get uhttpd.${uhttpd_sec}._sw2_orig_redir)
+		uci -q delete uhttpd.${uhttpd_sec}.listen_http
 		if [ -n "$orig_list" ]; then
 			IFS='
 '
 			for item in $orig_list; do
-				[ -n "$item" ] && uci add_list uhttpd.main.listen_http="$item"
+				[ -n "$item" ] && uci add_list uhttpd.${uhttpd_sec}.listen_http="$item"
 			done
 			IFS="$old_ifs"
 		else
-			uci add_list uhttpd.main.listen_http='0.0.0.0:80'
-			uci add_list uhttpd.main.listen_http='[::]:80'
+			uci add_list uhttpd.${uhttpd_sec}.listen_http='0.0.0.0:80'
+			uci add_list uhttpd.${uhttpd_sec}.listen_http='[::]:80'
 		fi
 		if [ -n "$orig_redir" ]; then
-			uci set uhttpd.main.redirect_https="$orig_redir"
+			uci set uhttpd.${uhttpd_sec}.redirect_https="$orig_redir"
 		fi
-		uci -q delete uhttpd.main._sw2_orig_listen
-		uci -q delete uhttpd.main._sw2_orig_redir
-		uci -q delete uhttpd.main._switch2_managed
+		uci -q delete uhttpd.${uhttpd_sec}._sw2_orig_listen
+		uci -q delete uhttpd.${uhttpd_sec}._sw2_orig_redir
+		uci -q delete uhttpd.${uhttpd_sec}._switch2_managed
 	fi
 	uci commit uhttpd
 	rm -rf /www_nintendo
@@ -197,6 +226,7 @@ cleanup_firewall() {
 			sed -i '/^# BEGIN SWITCH2-BLOCK$/,/^# END SWITCH2-BLOCK$/d' "$FW_USER"
 		fi
 		sed -i '/Block_Switch2_IPv6_Input/d' "$FW_USER"
+		sed -i '/Block_Switch2_IPv6_Forward/d' "$FW_USER"
 		sed -i '/Block_Switch2_All_Forward/d' "$FW_USER"
 	fi
 
@@ -210,19 +240,20 @@ cleanup_firewall() {
 	if is_fw4; then
 		for chain in input forward; do
 			local handles
-			handles=$(nft -a list chain inet fw4 $chain 2>/dev/null | grep -E "Block_Switch2_(IPv6_Input|All_Forward)" | awk '{print $NF}')
+			handles=$(nft -a list chain inet fw4 $chain 2>/dev/null | grep -E "Block_Switch2_(IPv6_Input|IPv6_Forward|All_Forward)" | awk '{print $NF}')
 			for h in $handles; do
 				nft delete rule inet fw4 $chain handle "$h" 2>/dev/null
 			done
 		done
 		nft delete chain inet fw4 switch2_block_input 2>/dev/null
+		nft delete chain inet fw4 switch2_block_ipv6_forward 2>/dev/null
 		nft delete chain inet fw4 switch2_block_forward 2>/dev/null
 	else
 		if command -v ip6tables >/dev/null 2>&1; then
 			ip6tables -S INPUT 2>/dev/null | grep "Block_Switch2_IPv6_Input" | sed 's/^-A /-D /' | while read -r rule; do
 				ip6tables $rule 2>/dev/null
 			done
-			ip6tables -S FORWARD 2>/dev/null | grep "Block_Switch2_All_Forward" | sed 's/^-A /-D /' | while read -r rule; do
+			ip6tables -S FORWARD 2>/dev/null | grep -E "Block_Switch2_(IPv6_Forward|All_Forward)" | sed 's/^-A /-D /' | while read -r rule; do
 				ip6tables $rule 2>/dev/null
 			done
 		fi
@@ -236,14 +267,17 @@ cleanup_firewall() {
 
 apply_network() {
 	local spoof_ip="$1"
+	local plen
+	plen=$(detect_lan_prefix_len)
+
 	if [ "$(uci -q get network.nintendo)" != "interface" ]; then
 		uci set network.nintendo='interface'
 	fi
 	uci_set_if_diff network nintendo proto 'static'
 	uci_set_if_diff network nintendo device 'br-lan'
-	if [ "$(uci -q get network.nintendo.ipaddr)" != "${spoof_ip}/24" ]; then
+	if [ "$(uci -q get network.nintendo.ipaddr)" != "${spoof_ip}/${plen}" ]; then
 		uci -q delete network.nintendo.ipaddr
-		uci add_list network.nintendo.ipaddr="${spoof_ip}/24"
+		uci add_list network.nintendo.ipaddr="${spoof_ip}/${plen}"
 	fi
 	uci commit network
 
@@ -261,8 +295,8 @@ apply_network() {
 apply_dhcp() {
 	local lan_ip="$1"
 	local spoof_ip="$2"
-	local domains="$3"
-	local force_dhcp="$4"
+	local force_dhcp="$3"
+	local work_mode="$4"
 
 	if ! uci -q get dhcp.main_dns >/dev/null; then
 		if uci -q get dhcp.@dnsmasq[0] >/dev/null; then
@@ -329,24 +363,60 @@ apply_dhcp() {
 	uci_set_if_diff dhcp nintendo_dns filter_aaaa '1'
 
 	uci -q delete dhcp.nintendo_dns.address
-	local added_domain=0
-	add_nintendo_domain() {
-		local d="$1"
-		[ -n "$d" ] && uci add_list dhcp.nintendo_dns.address="/${d}/${spoof_ip}" && added_domain=1
+	uci -q delete dhcp.nintendo_dns.server
+
+	TMP_SPOOF_DOMAINS="/tmp/switch2-block.spoof.domains"
+	TMP_BLOCK_DOMAINS="/tmp/switch2-block.block.domains"
+	: > "$TMP_SPOOF_DOMAINS"
+	: > "$TMP_BLOCK_DOMAINS"
+
+	collect_spoof_domain() {
+		local d
+		d=$(echo "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+		[ -z "$d" ] && return
+		grep -Fxq "$d" "$TMP_SPOOF_DOMAINS" || echo "$d" >> "$TMP_SPOOF_DOMAINS"
 	}
+
+	collect_block_domain() {
+		local d
+		d=$(echo "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+		[ -z "$d" ] && return
+		grep -Fxq "$d" "$TMP_SPOOF_DOMAINS" && return
+		grep -Fxq "$d" "$TMP_BLOCK_DOMAINS" || echo "$d" >> "$TMP_BLOCK_DOMAINS"
+	}
+
 	config_load "$CONF"
-	config_list_foreach global test_domain add_nintendo_domain
-	if [ "$added_domain" -eq 0 ] && [ -n "$domains" ]; then
-		for d in $domains; do
-			add_nintendo_domain "$d"
-		done
+	config_list_foreach global spoof_domain collect_spoof_domain
+	if [ ! -s "$TMP_SPOOF_DOMAINS" ]; then
+		echo "ctest.p01.ctest.srv.nintendo.net" >> "$TMP_SPOOF_DOMAINS"
 	fi
 
-	if [ "$added_domain" -eq 0 ]; then
-		uci add_list dhcp.nintendo_dns.address="/ctest.p01.ctest.srv.nintendo.net/${spoof_ip}"
+	while read -r d; do
+		[ -n "$d" ] && uci add_list dhcp.nintendo_dns.address="/${d}/${spoof_ip}"
+	done < "$TMP_SPOOF_DOMAINS"
+
+	if [ "$work_mode" = "dns_redirect" ]; then
+		local redirect_dns
+		config_load "$CONF"
+		config_get redirect_dns global redirect_dns ""
+		[ -z "$redirect_dns" ] && redirect_dns="$lan_ip"
+		config_list_foreach global block_domain collect_block_domain
+		while read -r d; do
+			[ -n "$d" ] && uci add_list dhcp.nintendo_dns.address="/${d}/127.0.0.1"
+		done < "$TMP_BLOCK_DOMAINS"
+		uci_set_if_diff dhcp nintendo_dns noresolv '1'
+		if [ -n "$redirect_dns" ]; then
+			uci_add_list_unique dhcp nintendo_dns server "$redirect_dns"
+		else
+			uci_set_if_diff dhcp nintendo_dns noresolv '0'
+		fi
+	else
+		uci_set_if_diff dhcp nintendo_dns noresolv '1'
+		uci_add_list_unique dhcp nintendo_dns server '//'
 	fi
 
-	uci_add_list_unique dhcp nintendo_dns server '//'
+	rm -f "$TMP_SPOOF_DOMAINS" "$TMP_BLOCK_DOMAINS"
+
 	uci_set_if_diff dhcp nintendo_dns leasefile '/tmp/dhcp.leases.nintendo'
 
 	if [ "$(uci -q get dhcp.switch2)" != "tag" ]; then
@@ -384,30 +454,32 @@ apply_dhcp() {
 apply_uhttpd() {
 	local lan_ip="$1"
 	local spoof_ip="$2"
+	local uhttpd_sec
+	uhttpd_sec=$(get_main_uhttpd_sec)
 	ensure_cgi
 
-	if [ "$(uci -q get uhttpd.main._switch2_managed)" != "1" ]; then
+	if [ "$(uci -q get uhttpd.${uhttpd_sec}._switch2_managed)" != "1" ]; then
 		local cur_listen cur_redir old_ifs="$IFS"
 		cur_listen=$(uci -q -d '
-' get uhttpd.main.listen_http 2>/dev/null)
+' get uhttpd.${uhttpd_sec}.listen_http 2>/dev/null)
 		if [ -n "$cur_listen" ]; then
-			uci -q delete uhttpd.main._sw2_orig_listen
+			uci -q delete uhttpd.${uhttpd_sec}._sw2_orig_listen
 			IFS='
 '
 			for item in $cur_listen; do
-				[ -n "$item" ] && uci add_list uhttpd.main._sw2_orig_listen="$item"
+				[ -n "$item" ] && uci add_list uhttpd.${uhttpd_sec}._sw2_orig_listen="$item"
 			done
 			IFS="$old_ifs"
 		fi
-		cur_redir=$(uci -q get uhttpd.main.redirect_https)
-		[ -n "$cur_redir" ] && uci set uhttpd.main._sw2_orig_redir="$cur_redir"
-		uci set uhttpd.main._switch2_managed='1'
+		cur_redir=$(uci -q get uhttpd.${uhttpd_sec}.redirect_https)
+		[ -n "$cur_redir" ] && uci set uhttpd.${uhttpd_sec}._sw2_orig_redir="$cur_redir"
+		uci set uhttpd.${uhttpd_sec}._switch2_managed='1'
 	fi
 
-	uci -q delete uhttpd.main.listen_http
-	uci_add_list_unique uhttpd main listen_http "${lan_ip}:80"
-	uci_add_list_unique uhttpd main listen_http "127.0.0.1:80"
-	uci_set_if_diff uhttpd main redirect_https '0'
+	uci -q delete uhttpd.${uhttpd_sec}.listen_http
+	uci_add_list_unique uhttpd "$uhttpd_sec" listen_http "${lan_ip}:80"
+	uci_add_list_unique uhttpd "$uhttpd_sec" listen_http "127.0.0.1:80"
+	uci_set_if_diff uhttpd "$uhttpd_sec" redirect_https '0'
 
 	if [ "$(uci -q get uhttpd.nintendo_ctest)" != "uhttpd" ]; then
 		uci set uhttpd.nintendo_ctest='uhttpd'
@@ -454,19 +526,31 @@ ensure_fw_user_include() {
 
 apply_firewall() {
 	local fw_mode="$1"
+	local work_mode="$2"
+	local global_block_wan ipv6_only_mode=0
 	cleanup_firewall
+
+	if [ "$work_mode" = "dns_redirect" ]; then
+		ipv6_only_mode=1
+		log_msg "Work mode is dns_redirect; applying IPv6-only block rules for configured device MACs"
+	else
+		config_load "$CONF"
+		config_get global_block_wan global block_wan "1"
+		if [ "$global_block_wan" != "1" ]; then
+			log_msg "Global block_wan is disabled; skipping firewall WAN blocking rules"
+			return 0
+		fi
+	fi
 
 	TMP_MACS="/tmp/switch2-block.macs"
 	: > "$TMP_MACS"
 
 	collect_macs() {
 		local cfg="$1"
-		local mac block_wan
+		local mac
 		config_get mac "$cfg" mac ""
-		config_get block_wan "$cfg" block_wan "1"
 		mac=$(echo "$mac" | tr 'a-f' 'A-F' | tr -d ' ')
 		[ -z "$mac" ] && return
-		[ "$block_wan" != "1" ] && return
 		grep -qi "^${mac}$" "$TMP_MACS" || echo "$mac" >> "$TMP_MACS"
 	}
 	config_load "$CONF"
@@ -479,46 +563,65 @@ apply_firewall() {
 
 	if is_fw4; then
 		if [ "$fw_mode" = "nftables_d" ]; then
-			log_msg "Using fw4 + native /etc/nftables.d/ mode"
+			log_msg "Using fw4 + native /etc/nftables.d/ mode (ipv6_only=$ipv6_only_mode)"
 			mkdir -p /etc/nftables.d
-			{
-				echo "chain switch2_block_input {"
-				echo "	type filter hook input priority filter - 5; policy accept;"
-				while read -r mac; do
-					echo "	ether saddr $mac ip6 nexthdr icmpv6 counter drop comment \"Block_Switch2_IPv6_Input\""
-				done < "$TMP_MACS"
-				echo "}"
-				echo ""
-				echo "chain switch2_block_forward {"
-				echo "	type filter hook forward priority filter - 5; policy accept;"
-				while read -r mac; do
-					echo "	ether saddr $mac counter drop comment \"Block_Switch2_All_Forward\""
-				done < "$TMP_MACS"
-				echo "}"
-			} > "$NFT_D_FILE"
+			if [ "$ipv6_only_mode" -eq 1 ]; then
+				{
+					echo "chain switch2_block_ipv6_forward {"
+					echo "	type filter hook forward priority filter - 5; policy accept;"
+					while read -r mac; do
+						echo "	ether saddr $mac meta nfproto ipv6 counter drop comment \"Block_Switch2_IPv6_Forward\""
+					done < "$TMP_MACS"
+					echo "}"
+				} > "$NFT_D_FILE"
+			else
+				{
+					echo "chain switch2_block_input {"
+					echo "	type filter hook input priority filter - 5; policy accept;"
+					while read -r mac; do
+						echo "	ether saddr $mac ip6 nexthdr icmpv6 counter drop comment \"Block_Switch2_IPv6_Input\""
+					done < "$TMP_MACS"
+					echo "}"
+					echo ""
+					echo "chain switch2_block_forward {"
+					echo "	type filter hook forward priority filter - 5; policy accept;"
+					while read -r mac; do
+						echo "	ether saddr $mac counter drop comment \"Block_Switch2_All_Forward\""
+					done < "$TMP_MACS"
+					echo "}"
+				} > "$NFT_D_FILE"
+			fi
 		else
-			log_msg "Using fw4 + /etc/firewall.user mode"
+			log_msg "Using fw4 + /etc/firewall.user mode (ipv6_only=$ipv6_only_mode)"
 			ensure_fw_user_include "1"
 			[ ! -f "$FW_USER" ] && touch "$FW_USER"
 			{
 				echo "# BEGIN SWITCH2-BLOCK"
 				while read -r mac; do
-					echo "nft insert rule inet fw4 input ether saddr $mac ip6 nexthdr icmpv6 counter drop comment \"Block_Switch2_IPv6_Input\""
-					echo "nft insert rule inet fw4 forward ether saddr $mac counter drop comment \"Block_Switch2_All_Forward\""
+					if [ "$ipv6_only_mode" -eq 1 ]; then
+						echo "nft insert rule inet fw4 forward ether saddr $mac meta nfproto ipv6 counter drop comment \"Block_Switch2_IPv6_Forward\""
+					else
+						echo "nft insert rule inet fw4 input ether saddr $mac ip6 nexthdr icmpv6 counter drop comment \"Block_Switch2_IPv6_Input\""
+						echo "nft insert rule inet fw4 forward ether saddr $mac counter drop comment \"Block_Switch2_All_Forward\""
+					fi
 				done < "$TMP_MACS"
 				echo "# END SWITCH2-BLOCK"
 			} >> "$FW_USER"
 		fi
 	else
-		log_msg "Using fw3 (iptables/ip6tables) + /etc/firewall.user mode"
+		log_msg "Using fw3 (iptables/ip6tables) + /etc/firewall.user mode (ipv6_only=$ipv6_only_mode)"
 		ensure_fw_user_include "0"
 		[ ! -f "$FW_USER" ] && touch "$FW_USER"
 		{
 			echo "# BEGIN SWITCH2-BLOCK"
 			while read -r mac; do
-				echo "command -v ip6tables >/dev/null 2>&1 && ip6tables -I INPUT -m mac --mac-source $mac -p ipv6-icmp -m comment --comment \"Block_Switch2_IPv6_Input\" -j DROP"
-				echo "command -v ip6tables >/dev/null 2>&1 && ip6tables -I FORWARD -m mac --mac-source $mac -m comment --comment \"Block_Switch2_All_Forward\" -j DROP"
-				echo "command -v iptables >/dev/null 2>&1 && iptables -I FORWARD -m mac --mac-source $mac -m comment --comment \"Block_Switch2_All_Forward\" -j DROP"
+				if [ "$ipv6_only_mode" -eq 1 ]; then
+					echo "command -v ip6tables >/dev/null 2>&1 && ip6tables -I FORWARD -m mac --mac-source $mac -m comment --comment \"Block_Switch2_IPv6_Forward\" -j DROP"
+				else
+					echo "command -v ip6tables >/dev/null 2>&1 && ip6tables -I INPUT -m mac --mac-source $mac -p ipv6-icmp -m comment --comment \"Block_Switch2_IPv6_Input\" -j DROP"
+					echo "command -v ip6tables >/dev/null 2>&1 && ip6tables -I FORWARD -m mac --mac-source $mac -m comment --comment \"Block_Switch2_All_Forward\" -j DROP"
+					echo "command -v iptables >/dev/null 2>&1 && iptables -I FORWARD -m mac --mac-source $mac -m comment --comment \"Block_Switch2_All_Forward\" -j DROP"
+				fi
 			done < "$TMP_MACS"
 			echo "# END SWITCH2-BLOCK"
 		} >> "$FW_USER"
@@ -528,9 +631,10 @@ apply_firewall() {
 
 inject_nft_fallback() {
 	if is_fw4 && [ "$1" = "nftables_d" ] && [ -s "$NFT_D_FILE" ]; then
-		if ! nft list table inet fw4 2>/dev/null | grep -q "switch2_block_forward"; then
+		if ! nft list table inet fw4 2>/dev/null | grep -qE "switch2_block_(forward|ipv6_forward)"; then
 			log_msg "fw4 did not auto-include $NFT_D_FILE, injecting manually into inet fw4"
 			nft delete chain inet fw4 switch2_block_input 2>/dev/null
+			nft delete chain inet fw4 switch2_block_ipv6_forward 2>/dev/null
 			nft delete chain inet fw4 switch2_block_forward 2>/dev/null
 			{
 				echo "table inet fw4 {"
@@ -549,13 +653,17 @@ reload_proxy_fw() {
 
 start_service() {
 	config_load "$CONF"
-	local enabled lan_ip spoof_ip test_domain force_dhcp fw_mode
+	local enabled lan_ip spoof_ip force_dhcp fw_mode work_mode
 	config_get_bool enabled global enabled 0
+	config_get work_mode global work_mode "block_spoof"
 	config_get_bool force_dhcp global force_dhcp 0
 	config_get fw_mode global fw_mode "firewall_user"
 	config_get lan_ip global lan_ip ""
 	config_get spoof_ip global spoof_ip ""
-	config_get test_domain global test_domain "ctest.p01.ctest.srv.nintendo.net"
+
+	if [ "$work_mode" != "dns_redirect" ]; then
+		work_mode="block_spoof"
+	fi
 
 	if [ "$enabled" -eq 0 ]; then
 		stop_service
@@ -577,11 +685,11 @@ start_service() {
 		return 1
 	fi
 
-	log_msg "Applying Switch 2 spoof & block (LAN: $lan_ip, Spoof: $spoof_ip, ForceDHCP: $force_dhcp, FWMode: $fw_mode)"
+	log_msg "Applying Switch 2 spoof & block (Mode: $work_mode, LAN: $lan_ip, Spoof: $spoof_ip, ForceDHCP: $force_dhcp, FWMode: $fw_mode)"
 	apply_network "$spoof_ip"
-	apply_dhcp "$lan_ip" "$spoof_ip" "$test_domain" "$force_dhcp"
+	apply_dhcp "$lan_ip" "$spoof_ip" "$force_dhcp" "$work_mode"
 	apply_uhttpd "$lan_ip" "$spoof_ip"
-	apply_firewall "$fw_mode"
+	apply_firewall "$fw_mode" "$work_mode"
 
 	if ! ifstatus nintendo 2>/dev/null | grep -q '"up": true'; then
 		ifup nintendo >/dev/null 2>&1
@@ -616,11 +724,15 @@ stop_service() {
 
 reload_nft_only() {
 	config_load "$CONF"
-	local enabled fw_mode
+	local enabled fw_mode work_mode
 	config_get_bool enabled global enabled 0
+	config_get work_mode global work_mode "block_spoof"
 	config_get fw_mode global fw_mode "firewall_user"
+	if [ "$work_mode" != "dns_redirect" ]; then
+		work_mode="block_spoof"
+	fi
 	if [ "$enabled" -eq 1 ]; then
-		apply_firewall "$fw_mode"
+		apply_firewall "$fw_mode" "$work_mode"
 		/etc/init.d/firewall restart
 		inject_nft_fallback "$fw_mode"
 		reload_proxy_fw
