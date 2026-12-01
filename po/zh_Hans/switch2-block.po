@@ -19,10 +19,16 @@ msgid "Note:"
 msgstr "提示："
 
 msgid "If proxy plugins (SSR Plus+ / PassWall / OpenClash) are enabled, add the Nintendo test domain and Spoof Helper IP to the bypass whitelist to prevent traffic hijacking."
-msgstr "若路由器启用了 SSR Plus+ / PassWall / OpenClash 等代理插件，请务必将「任天堂联网测试域名」及「Switch 专用伪装辅助 IP」加入不走代理的白名单，防止流量被代理插件劫持。"
+msgstr "若路由器启用了 SSR Plus+ / PassWall / OpenClash 等代理插件，请务必将「伪装 / 连通性测试域名」及「Switch 专用伪装辅助 IP」加入不走代理的白名单，防止流量被代理插件劫持。"
 
-msgid "Basic Network Isolation Settings"
-msgstr "基础网络隔离设置"
+msgid "Plugin & Network Configuration"
+msgstr "插件与网络隔离配置"
+
+msgid "General & Mode Settings"
+msgstr "基础设置与工作模式"
+
+msgid "Domain Redirection Rules"
+msgstr "域名重定向规则管理"
 
 msgid "Current Firewall Architecture"
 msgstr "当前固件防火墙架构"
@@ -30,29 +36,29 @@ msgstr "当前固件防火墙架构"
 msgid "fw3 (iptables) - Auto-uses /etc/firewall.user"
 msgstr "fw3 (iptables) - 自动使用 /etc/firewall.user"
 
-msgid "Enable Spoof & Update Blocker"
-msgstr "启用伪装与断网保护"
+msgid "Enable Plugin"
+msgstr "启用插件"
 
-msgid "Automatically configure helper interface, isolate dnsmasq/uHTTPd listeners, and inject firewall blocking rules; restores original settings cleanly when disabled."
-msgstr "开启后将自动配置辅助接口、分离 dnsmasq/uHTTPd 监听并注入防火墙阻断规则；关闭后自动无损还原默认网络配置。"
+msgid "Automatically configure helper interface, isolate dnsmasq/uHTTPd listeners, and apply firewall or DNS redirection rules according to the selected working mode; restores original settings cleanly when disabled."
+msgstr "开启后将自动配置辅助接口、分离 dnsmasq/uHTTPd 监听并按所选工作方式应用防火墙或域名重定向策略；关闭后自动无损还原默认网络配置。"
+
+msgid "Working Mode"
+msgstr "工作方式"
+
+msgid "Select the active working mode. Only options belonging to the currently active mode remain interactive below."
+msgstr "选择当前生效的工作方式。下方仅当前激活工作方式所属的设置与测试选项可交互，另一模式的专属选项将自动锁定。"
+
+msgid "Block WAN + Spoof Connection"
+msgstr "阻断联网 + 伪装连接"
+
+msgid "DNS Redirection (90DNS Rules)"
+msgstr "域名重定向 (90DNS 规则)"
 
 msgid "Enable Force DHCP"
 msgstr "开启强制 DHCP"
 
 msgid "Recommended for bypass/secondary gateway mode. Forces main_dns to handle LAN DHCP (sets dhcp.lan.force=1) so the main router will not assign wrong DNS."
 msgstr "旁路由模式推荐开启。强制由本路由器的 main_dns 接管局域网 DHCP 分配（即设置 dhcp.lan.force=1），防止主路由抢先回应导致 Switch 2 获取到错误的 DNS。"
-
-msgid "fw4 Firewall Rule Mode"
-msgstr "fw4 防火墙规则写入方式"
-
-msgid "Official OpenWrt 22.03+ recommends Native Rule Directory; custom firmware like LEDE recommends Custom Rules File."
-msgstr "官方原版 OpenWrt 22.03+ 推荐选择「原生规则目录」；LEDE 等带自定义规则页面的定制固件推荐选择「自定义规则文件」。"
-
-msgid "Write to /etc/nftables.d/ native directory (Official OpenWrt)"
-msgstr "写入 /etc/nftables.d/ 原生规则目录（官方原版通用）"
-
-msgid "Write to /etc/firewall.user custom script (Recommended for LEDE)"
-msgstr "写入 /etc/firewall.user 自定义规则文件（LEDE 固件默认推荐）"
 
 msgid "Router Main LAN IP"
 msgstr "路由器主 LAN IP"
@@ -72,26 +78,83 @@ msgstr "伪装辅助 IP 不能与路由器主 LAN IP 相同！"
 msgid "Spoof Helper IP must be in the same /24 subnet as Main LAN IP (e.g., %s.254)!"
 msgstr "伪装辅助 IP 必须与主 LAN IP 处于同一 /24 网段（如 %s.254）！"
 
-msgid "Nintendo Connection Test Domains"
-msgstr "任天堂联网测试域名列表"
+msgid "fw4 Firewall Rule Mode"
+msgstr "fw4 防火墙规则写入方式"
 
-msgid "Supports multiple domains (e.g. Switch 2: ctest.p01.ctest.srv.nintendo.net, Switch 1: ctest.cdn.nintendo.net)."
-msgstr "支持添加多个拦截域名（例如 Switch 2 使用 ctest.p01.ctest.srv.nintendo.net，Switch 1 使用 ctest.cdn.nintendo.net）。"
+msgid "[Common Firewall Rules] Official OpenWrt 22.03+ recommends Native Rule Directory; custom firmware like LEDE recommends Custom Rules File."
+msgstr "【公共防火墙规则】两种工作模式均会使用防火墙规则；官方原版 OpenWrt 22.03+ 推荐选择「原生规则目录」，LEDE 等定制固件推荐选择「自定义规则文件」。"
+
+msgid "Write to /etc/nftables.d/ native directory (Official OpenWrt)"
+msgstr "写入 /etc/nftables.d/ 原生规则目录（官方原版通用）"
+
+msgid "Write to /etc/firewall.user custom script (Recommended for LEDE)"
+msgstr "写入 /etc/firewall.user 自定义规则文件（LEDE 固件默认推荐）"
+
+msgid "Mode 1: Block WAN + Spoof Connection"
+msgstr "模式一：阻断联网 + 伪装连接（专属设置）"
+
+msgid "Mode 1 Active Scope:"
+msgstr "当前模式说明："
+
+msgid "Spoof test domains resolve to Spoof Helper IP while firewall rules block WAN forwarding and IPv6 access for controlled devices when WAN blocking is enabled."
+msgstr "伪装测试域名解析至伪装辅助 IP；开启「防火墙彻底断外网」后，防火墙规则会拦截受控设备的外网转发与 IPv6 访问。"
+
+msgid "Block WAN via Firewall"
+msgstr "防火墙彻底断外网"
+
+msgid "[Block WAN + Spoof Connection] Inject firewall rules to block IPv6 ICMPv6 and all IPv4/IPv6 WAN forwarding for controlled MAC addresses to prevent hardcoded IP leaks."
+msgstr "【阻断联网 + 伪装连接】注入防火墙规则拦截受控 MAC 的 IPv6 ICMPv6 寻址及所有 IPv4/IPv6 外网转发流量，防止后台硬编码 IP 偷跑更新。"
 
 msgid "Service Connectivity Self-Test"
 msgstr "服务连通性自检"
 
-msgid "After clicking Save & Apply, click here to verify DNS hijacking, HTTP 2-byte response, port 80 usage, and firewall rules."
-msgstr "保存并应用后，点击此按钮调用 test.sh 验证 DNS 解析、HTTP 2 字节响应、80 端口占用及防火墙状态。"
+msgid "[Block WAN + Spoof Connection] After clicking Save & Apply, verify DNS hijacking, HTTP 2-byte response, port 80 usage, and firewall blocking rules."
+msgstr "【阻断联网 + 伪装连接】保存并应用后，验证 DNS 劫持、HTTP 2 字节响应、80 端口占用及防火墙断网规则状态。"
+
+msgid "[Block WAN + Spoof Connection] Enabled only when plugin is active and Working Mode is \"Block WAN + Spoof Connection\"."
+msgstr "[伪装服务测试] 仅在插件已启用且工作模式为“阻断联网 + 伪装连接”时可用。"
 
 msgid "Run Connectivity Self-Test"
 msgstr "立即测试伪装服务"
 
-msgid "Controlled Devices (MAC-based DNS & Firewall Isolation)"
-msgstr "受控主机列表 (MAC 精准下发与防火墙兜底)"
+msgid "Mode 2: DNS Redirection (90DNS Rules)"
+msgstr "模式二：域名重定向 / 90DNS 规则（专属设置）"
 
-msgid "Listed devices set to Automatic (DHCP) will receive the dedicated spoof DNS and optional WAN isolation. If this list is left empty while enabled, the plugin runs in Manual DNS Mode: you must manually set a static IP and use the Spoof Helper IP as DNS on your Switch (note: firewall-level MAC blocking will not apply)."
-msgstr "列出的设备在 Wi-Fi 设置为「自动获取 (DHCP)」时，将自动分配专属伪装 DNS，并可选通过防火墙彻底封禁外网访问。若启用插件但将此列表留空，系统将运行在「纯手动 DNS 模式」：您需要在 Switch 上手动设置静态 IP 并将 DNS 填为伪装辅助 IP（注意：未填写 MAC 时防火墙级断外网兜底不会生效）。"
+msgid "Mode 2 Active Scope:"
+msgstr "当前模式说明："
+
+msgid "Spoof test domains redirect to Spoof Helper IP, Nintendo 90DNS block domains redirect to 127.0.0.1 (IPv4), IPv6 DNS stays blocked, and firewall WAN blocking is disabled so non-Nintendo internet traffic works normally. Edit domain lists in the \"Domain Redirection Rules\" tab."
+msgstr "伪装测试域名重定向至伪装辅助 IP，任天堂 90DNS 阻断域名重定向至 127.0.0.1（IPv4），IPv6 解析保持禁止，且防火墙不阻断设备连接互联网（非任天堂流量正常访问）。可在「域名重定向规则管理」标签页增删域名列表。"
+
+msgid "DNS Redirection Verification"
+msgstr "域名重定向检查验证"
+
+msgid "[DNS Redirection] Verify each IPv4 domain rule against Spoof Helper IP or 127.0.0.1 to detect DNS hijack or proxy bypass."
+msgstr "【域名重定向】逐条验证 IPv4 域名是否按预期解析至伪装辅助 IP 或 127.0.0.1，及时发现重定向失效或旁路/代理劫持。"
+
+msgid "[DNS Redirection] Enabled only when plugin is active and Working Mode is \"DNS Redirection (90DNS Rules)\"."
+msgstr "[域名重定向测试] 仅在插件已启用且工作模式为“域名重定向 (90DNS 规则)”时可用。"
+
+msgid "Verify DNS Redirection"
+msgstr "开始域名重定向验证"
+
+msgid "Spoof / Connectivity Test Domains (-> Spoof Helper IP)"
+msgstr "伪装 / 连通性测试域名 (-> 伪装辅助 IP)"
+
+msgid "Used in both modes: redirected to Spoof Helper IP so Switch 2 / Switch 1 passes connection checks (e.g., ctest.p01.ctest.srv.nintendo.net, ctest.cdn.nintendo.net)."
+msgstr "两种工作方式均生效：重定向至伪装辅助 IP，使 Switch 2 / Switch 1 通过网络连接测试（例如 ctest.p01.ctest.srv.nintendo.net、ctest.cdn.nintendo.net）。"
+
+msgid "90DNS Block Domains (-> 127.0.0.1, IPv4)"
+msgstr "90DNS 阻断域名 (-> 127.0.0.1，IPv4)"
+
+msgid "Active in \"DNS Redirection (90DNS Rules)\" mode: pre-populated with Nintendo 90DNS block domains and specified AWS upload hosts; you can add or remove entries here."
+msgstr "仅在「域名重定向 (90DNS 规则)」模式下生效：已预置任天堂 90DNS 阻断域名及指定的 AWS 上传域名，支持在此增删修改。"
+
+msgid "Controlled Devices (MAC-based DNS Isolation)"
+msgstr "受控主机列表 (MAC 精准下发 DNS)"
+
+msgid "Listed devices set to Automatic (DHCP) will receive the dedicated spoof DNS. If this list is left empty while enabled, the plugin runs in Manual DNS Mode: you must manually set a static IP and use the Spoof Helper IP as DNS on your Switch."
+msgstr "列出的设备在 Wi-Fi 设置为「自动获取 (DHCP)」时，将自动分配专属伪装 DNS。若启用插件但将此列表留空，系统将运行在「纯手动 DNS 模式」：您需要在 Switch 上手动设置静态 IP 并将 DNS 填为伪装辅助 IP。"
 
 msgid "No MAC address configured. Running in Manual DNS Mode: please manually assign a static IP on your Switch and set its DNS to %s. Note that firewall-level WAN blocking is inactive without a MAC address."
 msgstr "未配置受控设备 MAC 地址，已进入「纯手动 DNS 模式」：请在 Switch 上手动指定可用静态 IP，并将 DNS 设置为 %s。请注意：未登记 MAC 时，路由器防火墙层的硬阻断规则不会生效。"
@@ -120,14 +183,11 @@ msgstr "静态 IP 不能与路由器主 IP 或伪装辅助 IP 相同！"
 msgid "Static IP must be in the same subnet as Main LAN IP (%s.x)!"
 msgstr "静态 IP 必须与路由器主 LAN IP 处于同一网段（%s.x）！"
 
-msgid "Block WAN via Firewall"
-msgstr "防火墙彻底断外网"
+msgid "Plugin is currently disabled. Please enable it and click Save & Apply first."
+msgstr "当前未启用「启用插件」，请先勾选并点击「保存并应用」后再执行自检。"
 
-msgid "Inject firewall rules to block IPv6 ICMPv6 and all IPv4/IPv6 WAN forwarding for this MAC to prevent hardcoded IP leaks."
-msgstr "注入防火墙规则拦截该 MAC 的 IPv6 ICMPv6 寻址及所有 IPv4/IPv6 外网转发流量，防止后台硬编码 IP 偷跑更新。"
-
-msgid "Spoof & Blocker is currently disabled. Please enable it and click Save & Apply first."
-msgstr "当前未启用「启用伪装与断网保护」，请先勾选并点击「保存并应用」后再执行自检。"
+msgid "Please switch Working Mode to \"DNS Redirection (90DNS Rules)\" and Save & Apply first."
+msgstr "当前未处于「域名重定向 (90DNS 规则)」模式，请先切换工作方式并点击「保存并应用」后再执行验证。"
 
 msgid "Unsaved changes detected on this page or device list. Please click Save & Apply before running self-test!"
 msgstr "检测到当前页面参数或受控设备列表已修改但尚未生效，请先点击底部的「保存并应用」后再进行自检！"
@@ -143,6 +203,12 @@ msgstr "正在调用 test.sh 验证 DNS 劫持、uHTTPd 2 字节响应、80 端�
 
 msgid "Normal (All %d domains resolved to %s)"
 msgstr "正常 (全部 %d 个域名均已解析至 %s)"
+
+msgid "Normal (All %d domains resolved to %s), IPv6 DNS resolution blocked"
+msgstr "正常 (全部 %d 个域名均已解析至 %s)，ipv6域名解析已禁止。"
+
+msgid "Normal (All %d domains resolved to %s), but IPv6 DNS resolution is NOT blocked"
+msgstr "正常 (全部 %d 个域名均已解析至 %s)，但 ipv6域名解析未禁止"
 
 msgid "Abnormal (Target IP not matched; check global DNS redirect or proxy hijacking)"
 msgstr "异常 (未命中目标 IP，请检查全局 DNS 重定向或代理劫持)"
@@ -165,8 +231,14 @@ msgstr "其他 Web 服务"
 msgid "Conflict: Port 80 is globally occupied by \"%s\"! Please bind it only to Main LAN IP (%s:80)"
 msgstr "冲突：80 端口被「%s」全局占用！请将其改为仅监听主 LAN IP (%s:80)"
 
-msgid "Skipped (No device enabled for WAN blocking)"
-msgstr "已跳过 (受控列表未启用断外网设备)"
+msgid "Disabled in DNS Redirection mode (WAN access is not blocked by firewall)"
+msgstr "域名重定向模式下已停用防火墙断外网阻断（正常互联网访问不被防火墙拦截）"
+
+msgid "DNS Redirection mode: IPv4 WAN blocking disabled; IPv6 blocked for configured MACs only"
+msgstr "域名重定向模式：已停用 IPv4 外网阻断（正常互联网访问不被拦截），仅对受控 MAC 阻断 IPv6"
+
+msgid "Skipped (Firewall WAN blocking is disabled or no controlled MAC configured)"
+msgstr "已跳过 (未开启防火墙彻底断外网或受控列表无有效 MAC)"
 
 msgid "Written to %s and active in kernel firewall (%d rules)"
 msgstr "已写入 %s 且内核防火墙已实时生效 (共 %d 条规则)"
@@ -210,6 +282,9 @@ msgstr "内核防火墙中暂无生效的 Switch 2 阻断规则"
 msgid "Close"
 msgstr "关闭"
 
+msgid "Stop & Close"
+msgstr "停止并关闭"
+
 msgid "Self-test execution failed: "
 msgstr "检测执行失败: "
 
@@ -228,8 +303,59 @@ msgstr "取消"
 msgid "Confirm & Save"
 msgstr "确认并保存"
 
-msgid "Normal (All %d domains resolved to %s), IPv6 DNS resolution blocked"
-msgstr "正常 (全部 %d 个域名均已解析至 %s)，ipv6域名解析已禁止。"
+msgid "DNS Redirection Verification (IPv4)"
+msgstr "IPv4 域名重定向验证"
 
-msgid "Normal (All %d domains resolved to %s), but IPv6 DNS resolution is NOT blocked"
-msgstr "正常 (全部 %d 个域名均已解析至 %s)，但 ipv6域名解析未禁止"
+msgid "Checking IPv4 DNS redirection rules (detecting hijack or bypass)..."
+msgstr "正在逐条验证 IPv4 域名重定向规则（检测是否被劫持或旁路）..."
+
+msgid "Redirection Check Completed"
+msgstr "域名重定向验证已完成"
+
+msgid "Checking (%d / %d)..."
+msgstr "正在检测 (%d / %d)..."
+
+msgid "Passed: %d | Failed/Hijacked: %d | Total: %d"
+msgstr "通过: %d | 异常/疑似劫持: %d | 总计: %d"
+
+msgid "Abnormal / Hijacked Domains: "
+msgstr "异常 / 疑似被劫持域名: "
+
+msgid "All IPv4 redirection rules match expected targets with no hijack detected."
+msgstr "全部 IPv4 域名重定向规则均符合预期，未检测到劫持或旁路。"
+
+msgid "Checking IPv4 DNS redirection rules and IPv6 blocking status..."
+msgstr "正在检查 IPv4 域名重定向规则及 IPv6 阻断状态..."
+
+msgid "DNS Redirection Verification (IPv4 & IPv6)"
+msgstr "域名重定向验证 (IPv4 & IPv6)"
+
+msgid "IPv6 DNS Check: Disabled / Blocked (filter_aaaa enabled on nintendo_dns)"
+msgstr "IPv6 DNS 检查：已禁用 / 阻断（nintendo_dns 已开启 filter_aaaa）"
+
+msgid "IPv6 DNS Check: NOT Disabled (filter_aaaa is not enabled on nintendo_dns)"
+msgstr "IPv6 DNS 检查：未禁用（nintendo_dns 未开启 filter_aaaa）"
+
+msgid "Firewall IPv6 Block Status: Checking rules for configured MACs..."
+msgstr "防火墙 IPv6 阻断状态：正在检查已配置 MAC 的防火墙规则..."
+
+msgid "Firewall IPv6 Block Status: Skipped (No controlled MAC configured; IPv4 WAN access remains allowed)"
+msgstr "防火墙 IPv6 阻断状态：已跳过（未配置受控 MAC；IPv4 外网访问保持放行）"
+
+msgid "Firewall IPv6 Block Status: Loaded in %s, but shadowed by a preceding ACCEPT rule in forward chain!"
+msgstr "防火墙 IPv6 阻断状态：规则已加载（%s），但 forward 链前方存在优先放行（ACCEPT）规则，导致阻断未实际生效！"
+
+msgid "Firewall IPv6 Block Status: Active & effective for %d MAC(s) via %s (%d rule(s), %d IPv6 packet(s) dropped; IPv4 WAN allowed)"
+msgstr "防火墙 IPv6 阻断状态：已置顶生效（%d 个受控 MAC，通过 %s，共 %d 条规则，已拦截 %d 个 IPv6 数据包；IPv4 外网正常放行）"
+
+msgid "Firewall IPv6 Block Status: Written to %s for %d MAC(s), but NOT loaded in kernel firewall!"
+msgstr "防火墙 IPv6 阻断状态：已写入 %s（%d 个受控 MAC），但内核防火墙未加载！"
+
+msgid "Firewall IPv6 Block Status: No IPv6 block rules found in %s for %d MAC(s) (Please Save & Apply)"
+msgstr "防火墙 IPv6 阻断状态：未在 %s 检测到对应 %d 个受控 MAC 的 IPv6 阻断规则（请点击「保存并应用」）"
+
+msgid "DNS Redirection Upstream DNS"
+msgstr "重定向模式上游 DNS"
+
+msgid "[DNS Redirection] Upstream DNS server IP for non-redirected domains (defaults to Router Main LAN IP; can be customized)."
+msgstr "【域名重定向】非重定向域名的上游 DNS 服务器 IP（默认为主路由 LAN IP，支持自定义填写）。"
