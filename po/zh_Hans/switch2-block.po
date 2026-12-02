@@ -108,11 +108,8 @@ msgstr "【阻断联网 + 伪装连接】注入防火墙规则拦截受控 MAC �
 msgid "Service Connectivity Self-Test"
 msgstr "服务连通性自检"
 
-msgid "[Block WAN + Spoof Connection] After clicking Save & Apply, verify DNS hijacking, HTTP 2-byte response, port 80 usage, and firewall blocking rules."
-msgstr "【阻断联网 + 伪装连接】保存并应用后，验证 DNS 劫持、HTTP 2 字节响应、80 端口占用及防火墙断网规则状态。"
-
 msgid "[Block WAN + Spoof Connection] Enabled only when plugin is active and Working Mode is \"Block WAN + Spoof Connection\"."
-msgstr "[伪装服务测试] 仅在插件已启用且工作模式为“阻断联网 + 伪装连接”时可用。"
+msgstr "[阻断联网 + 伪装连接] 仅在插件已启用且工作模式为“阻断联网 + 伪装连接”时可用。"
 
 msgid "Run Connectivity Self-Test"
 msgstr "立即测试伪装服务"
@@ -126,17 +123,62 @@ msgstr "当前模式说明："
 msgid "Spoof test domains redirect to Spoof Helper IP, Nintendo 90DNS block domains redirect to 127.0.0.1 (IPv4), IPv6 DNS stays blocked, and firewall WAN blocking is disabled so non-Nintendo internet traffic works normally. Edit domain lists in the \"Domain Redirection Rules\" tab."
 msgstr "伪装测试域名重定向至伪装辅助 IP，任天堂 90DNS 阻断域名重定向至 127.0.0.1（IPv4），IPv6 解析保持禁止，且防火墙不阻断设备连接互联网（非任天堂流量正常访问）。可在「域名重定向规则管理」标签页增删域名列表。"
 
+msgid "DNS Redirection Upstream DNS"
+msgstr "重定向模式上游 DNS"
+
+msgid "[DNS Redirection] Upstream DNS server IP for non-redirected domains (defaults to Router Main LAN IP; can be customized)."
+msgstr "【域名重定向】非重定向域名的上游 DNS 服务器 IP（默认为主路由 LAN IP，支持自定义填写）。"
+
 msgid "DNS Redirection Verification"
 msgstr "域名重定向检查验证"
 
-msgid "[DNS Redirection] Verify each IPv4 domain rule against Spoof Helper IP or 127.0.0.1 to detect DNS hijack or proxy bypass."
-msgstr "【域名重定向】逐条验证 IPv4 域名是否按预期解析至伪装辅助 IP 或 127.0.0.1，及时发现重定向失效或旁路/代理劫持。"
-
 msgid "[DNS Redirection] Enabled only when plugin is active and Working Mode is \"DNS Redirection (90DNS Rules)\"."
-msgstr "[域名重定向测试] 仅在插件已启用且工作模式为“域名重定向 (90DNS 规则)”时可用。"
+msgstr "[域名重定向] 仅在插件已启用且工作模式为“域名重定向 (90DNS 规则)”时可用。"
 
 msgid "Verify DNS Redirection"
 msgstr "开始域名重定向验证"
+
+msgid "Single Domain Resolution Test"
+msgstr "单域名解析测试"
+
+msgid "Test Domain"
+msgstr "测试域名"
+
+msgid "Enter a domain and click Test Domain to verify how nintendo_dns resolves it (Spoof / 90DNS Block / Upstream Passthrough)."
+msgstr "输入域名并点击“测试域名”，验证 nintendo_dns 对该域名的解析结果（伪装跳转 / 90DNS 阻断 / 上游正常解析）。"
+
+msgid "Please enter a domain name first."
+msgstr "请先输入要测试的域名。"
+
+msgid "Spoof Helper IP is empty."
+msgstr "伪装辅助 IP 为空。"
+
+msgid "Upstream DNS normal IP"
+msgstr "上游 DNS 正常解析 IP"
+
+msgid "Querying %s via %s (expected: %s)..."
+msgstr "正在通过 %s 查询 %s（预期：%s）..."
+
+msgid "[OK - Spoof] %s -> %s (matched rule: %s)"
+msgstr "[正常 - 伪装跳转] %s -> %s（命中规则：%s）"
+
+msgid "[FAIL - Spoof] %s -> got %s, expected %s (rule: %s)"
+msgstr "[异常 - 伪装跳转失败] %s -> 实际返回 %s，预期 %s（规则：%s）"
+
+msgid "[OK - Blocked] %s -> %s (matched 90DNS rule: %s)"
+msgstr "[正常 - 90DNS 阻断] %s -> %s（命中 90DNS 规则：%s）"
+
+msgid "[FAIL - Hijacked/Bypassed] %s -> got %s, expected 127.0.0.1 (rule: %s)"
+msgstr "[异常 - 疑似劫持或未阻断] %s -> 实际返回 %s，预期 127.0.0.1（规则：%s）"
+
+msgid "[OK - Passthrough] %s -> %s (not in block/spoof list, resolved via upstream DNS)"
+msgstr "[正常 - 上游直通] %s -> %s（不在伪装/阻断列表中，由上游 DNS 正常解析）"
+
+msgid "[Notice - Non-listed] %s -> %s"
+msgstr "[提示 - 非列表域名] %s -> %s"
+
+msgid "Query error: "
+msgstr "查询出错："
 
 msgid "Spoof / Connectivity Test Domains (-> Spoof Helper IP)"
 msgstr "伪装 / 连通性测试域名 (-> 伪装辅助 IP)"
@@ -183,12 +225,6 @@ msgstr "静态 IP 不能与路由器主 IP 或伪装辅助 IP 相同！"
 msgid "Static IP must be in the same subnet as Main LAN IP (%s.x)!"
 msgstr "静态 IP 必须与路由器主 LAN IP 处于同一网段（%s.x）！"
 
-msgid "Plugin is currently disabled. Please enable it and click Save & Apply first."
-msgstr "当前未启用「启用插件」，请先勾选并点击「保存并应用」后再执行自检。"
-
-msgid "Please switch Working Mode to \"DNS Redirection (90DNS Rules)\" and Save & Apply first."
-msgstr "当前未处于「域名重定向 (90DNS 规则)」模式，请先切换工作方式并点击「保存并应用」后再执行验证。"
-
 msgid "Unsaved changes detected on this page or device list. Please click Save & Apply before running self-test!"
 msgstr "检测到当前页面参数或受控设备列表已修改但尚未生效，请先点击底部的「保存并应用」后再进行自检！"
 
@@ -200,9 +236,6 @@ msgstr "正在执行连通性伪装自检..."
 
 msgid "Calling test.sh to verify DNS hijacking, uHTTPd 2-byte response, port 80 usage, and firewall rules..."
 msgstr "正在调用 test.sh 验证 DNS 劫持、uHTTPd 2 字节响应、80 端口占用及防火墙规则..."
-
-msgid "Normal (All %d domains resolved to %s)"
-msgstr "正常 (全部 %d 个域名均已解析至 %s)"
 
 msgid "Normal (All %d domains resolved to %s), IPv6 DNS resolution blocked"
 msgstr "正常 (全部 %d 个域名均已解析至 %s)，ipv6域名解析已禁止。"
@@ -230,9 +263,6 @@ msgstr "其他 Web 服务"
 
 msgid "Conflict: Port 80 is globally occupied by \"%s\"! Please bind it only to Main LAN IP (%s:80)"
 msgstr "冲突：80 端口被「%s」全局占用！请将其改为仅监听主 LAN IP (%s:80)"
-
-msgid "Disabled in DNS Redirection mode (WAN access is not blocked by firewall)"
-msgstr "域名重定向模式下已停用防火墙断外网阻断（正常互联网访问不被防火墙拦截）"
 
 msgid "DNS Redirection mode: IPv4 WAN blocking disabled; IPv6 blocked for configured MACs only"
 msgstr "域名重定向模式：已停用 IPv4 外网阻断（正常互联网访问不被拦截），仅对受控 MAC 阻断 IPv6"
@@ -303,12 +333,6 @@ msgstr "取消"
 msgid "Confirm & Save"
 msgstr "确认并保存"
 
-msgid "DNS Redirection Verification (IPv4)"
-msgstr "IPv4 域名重定向验证"
-
-msgid "Checking IPv4 DNS redirection rules (detecting hijack or bypass)..."
-msgstr "正在逐条验证 IPv4 域名重定向规则（检测是否被劫持或旁路）..."
-
 msgid "Redirection Check Completed"
 msgstr "域名重定向验证已完成"
 
@@ -353,9 +377,3 @@ msgstr "防火墙 IPv6 阻断状态：已写入 %s（%d 个受控 MAC），但�
 
 msgid "Firewall IPv6 Block Status: No IPv6 block rules found in %s for %d MAC(s) (Please Save & Apply)"
 msgstr "防火墙 IPv6 阻断状态：未在 %s 检测到对应 %d 个受控 MAC 的 IPv6 阻断规则（请点击「保存并应用」）"
-
-msgid "DNS Redirection Upstream DNS"
-msgstr "重定向模式上游 DNS"
-
-msgid "[DNS Redirection] Upstream DNS server IP for non-redirected domains (defaults to Router Main LAN IP; can be customized)."
-msgstr "【域名重定向】非重定向域名的上游 DNS 服务器 IP（默认为主路由 LAN IP，支持自定义填写）。"
