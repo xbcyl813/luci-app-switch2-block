@@ -651,6 +651,41 @@ reload_proxy_fw() {
 	[ -x /usr/share/passwall2/firewall.include ] && /usr/share/passwall2/firewall.include >/dev/null 2>&1
 }
 
+warmup_dns_redirect() {
+	local target_ip probe_domain i rc
+	target_ip=$(uci -q get "${CONF}.global.spoof_ip")
+	[ -z "$target_ip" ] && return 0
+
+	probe_domain=""
+	_pick_first_spoof_domain() {
+		local d
+		[ -n "$probe_domain" ] && return
+		d=$(echo "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+		[ -n "$d" ] && probe_domain="$d"
+	}
+	config_load "$CONF"
+	config_list_foreach global spoof_domain _pick_first_spoof_domain
+	[ -z "$probe_domain" ] && return 0
+
+	(
+		sleep 10
+		i=1
+		while [ "$i" -le 5 ]; do
+			if nslookup "$probe_domain" "$target_ip" 2>/dev/null | grep -qE "Address[^:]*:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"; then
+				if [ -x /usr/libexec/switch2-block/test_redirect.sh ]; then
+					/usr/libexec/switch2-block/test_redirect.sh "$target_ip" spoof "$probe_domain" >/dev/null 2>&1
+					rc=$?
+					[ "$rc" -eq 0 ] && break
+				else
+					break
+				fi
+			fi
+			sleep 2
+			i=$((i + 1))
+		done
+	) >/dev/null 2>&1 &
+}
+
 start_service() {
 	config_load "$CONF"
 	local enabled lan_ip spoof_ip force_dhcp fw_mode work_mode
@@ -701,6 +736,10 @@ start_service() {
 
 	inject_nft_fallback "$fw_mode"
 	reload_proxy_fw
+
+	if [ "$work_mode" = "dns_redirect" ]; then
+		warmup_dns_redirect
+	fi
 }
 
 stop_service() {
