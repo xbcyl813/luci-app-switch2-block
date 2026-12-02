@@ -192,7 +192,8 @@ return view.extend({
 		var mode2Rows = [
 			this.getOptionRow(rootEl, '_mode2_header'),
 			this.getOptionRow(rootEl, 'redirect_dns'),
-			this.getOptionRow(rootEl, '_test_redirect_btn')
+			this.getOptionRow(rootEl, '_test_redirect_btn'),
+			this.getOptionRow(rootEl, '_custom_domain_test')
 		];
 		for (var j = 0; j < mode2Rows.length; j++) {
 			this.setRowInteractive(mode2Rows[j], isDnsRedirect);
@@ -215,6 +216,16 @@ return view.extend({
 			for (var r = 0; r < redirectBtns.length; r++) {
 				this.setButtonDisabledState(redirectBtns[r], !canRunRedirectTest);
 			}
+		}
+
+		var customInput = rootEl.querySelector('#sw2-custom-domain-input');
+		if (customInput) {
+			customInput.disabled = !canRunRedirectTest;
+			customInput.style.opacity = canRunRedirectTest ? '1' : '0.55';
+		}
+		var customBtn = rootEl.querySelector('#sw2-custom-domain-btn');
+		if (customBtn) {
+			this.setButtonDisabledState(customBtn, !canRunRedirectTest);
 		}
 
 		var allButtons = rootEl.querySelectorAll('button, input[type="button"]');
@@ -248,6 +259,28 @@ return view.extend({
 			}
 		}
 		return { enabled: enabled, mode: mode };
+	},
+
+	saveRememberedTestDomain: function(domain) {
+		var clean = String(domain || '').trim();
+		try {
+			if (window.localStorage) {
+				if (clean) {
+					window.localStorage.setItem('sw2_custom_test_domain', clean);
+				} else {
+					window.localStorage.removeItem('sw2_custom_test_domain');
+				}
+			}
+		} catch (e) {}
+	},
+
+	loadRememberedTestDomain: function() {
+		try {
+			if (window.localStorage) {
+				return window.localStorage.getItem('sw2_custom_test_domain') || '';
+			}
+		} catch (e) {}
+		return '';
 	},
 
 	queryRedirectFirewallIpv6Status: function(isFw4, curFwMode, macs) {
@@ -323,36 +356,14 @@ return view.extend({
 			return { lines: [], packets: 0 };
 		});
 
-		var orderCheck = fw4Flag
-			? fs.exec('/usr/sbin/nft', ['list', 'chain', 'inet', 'fw4', 'forward']).catch(function() {
-				return fs.exec('/sbin/nft', ['list', 'chain', 'inet', 'fw4', 'forward']).catch(function() { return { stdout: '' }; });
-			}).then(function(res) {
-				var out = (res && res.stdout) || '';
-				if (!out) return false;
-				var lines = out.split('\n');
-				var seenAccept = false;
-				for (var i = 0; i < lines.length; i++) {
-					var line = lines[i].trim();
-					if (line.indexOf('Block_Switch2_IPv6_Forward') !== -1 || line.indexOf('Block_Switch2_All_Forward') !== -1) {
-						return seenAccept;
-					}
-					if (/\baccept\b/.test(line) && line.indexOf('policy accept') === -1) {
-						seenAccept = true;
-					}
-				}
-				return false;
-			})
-			: Promise.resolve(false);
-
-		return Promise.all([fileCheck, kernelCheck, orderCheck]).then(function(res) {
+		return Promise.all([fileCheck, kernelCheck]).then(function(res) {
 			var fwRuleInFile = !!res[0];
 			var kInfo = res[1] || { lines: [], packets: 0 };
-			var shadowed = !!res[2];
 			var fwActiveCount = kInfo.lines.length;
 			var fwState = 'missing';
 
 			if (fwRuleInFile && fwActiveCount > 0) {
-				fwState = shadowed ? 'shadowed' : 'active';
+				fwState = 'active';
 			} else if (fwRuleInFile && fwActiveCount === 0) {
 				fwState = 'not_loaded';
 			}
@@ -363,9 +374,109 @@ return view.extend({
 				macCount: macs.length,
 				kernelCount: fwActiveCount,
 				packetCount: kInfo.packets,
-				shadowed: shadowed,
+				shadowed: false,
 				detail: kInfo.lines.join('\n')
 			};
+		});
+	},
+
+	runCustomDomainTest: function(opts, devSection, netDefaults, domainInput, resultBox) {
+		var state = this.getCurrentFormState(opts);
+		if (state.enabled !== '1' || state.mode !== 'dns_redirect') {
+			return;
+		}
+
+		if (!domainInput || !resultBox) return;
+		var domain = String(domainInput.value || '').trim();
+		if (!domain) {
+			resultBox.style.color = '#d9534f';
+			resultBox.textContent = _('Please enter a domain name first.');
+			return;
+		}
+
+		this.saveRememberedTestDomain(domain);
+
+		var curSpoofIp = (opts.spoofOpt ? opts.spoofOpt.formvalue('global') : '') || uci.get('switch2-block', 'global', 'spoof_ip') || netDefaults.spoofIp || '';
+		if (!curSpoofIp) {
+			resultBox.style.color = '#d9534f';
+			resultBox.textContent = _('Spoof Helper IP is empty.');
+			return;
+		}
+
+		var spoofDomains = this.normalizeDomains(
+			opts.spoofDomainOpt ? opts.spoofDomainOpt.formvalue('global') : uci.get('switch2-block', 'global', 'spoof_domain'),
+			['ctest.p01.ctest.srv.nintendo.net']
+		);
+		var blockDomains = this.normalizeDomains(
+			opts.blockDomainOpt ? opts.blockDomainOpt.formvalue('global') : uci.get('switch2-block', 'global', 'block_domain'),
+			[]
+		);
+
+		var matchDomainRule = function(host, list) {
+			var h = host.toLowerCase().replace(/\.$/, '');
+			for (var i = 0; i < list.length; i++) {
+				var rule = String(list[i] || '').toLowerCase().replace(/^\.+|\.+$/g, '');
+				if (!rule) continue;
+				if (h === rule || (h.length > rule.length && h.slice(-(rule.length + 1)) === '.' + rule)) {
+					return rule;
+				}
+			}
+			return '';
+		};
+
+		var matchedSpoofRule = matchDomainRule(domain, spoofDomains);
+		var matchedBlockRule = matchedSpoofRule ? '' : matchDomainRule(domain, blockDomains);
+		var role = matchedSpoofRule ? 'spoof' : (matchedBlockRule ? 'block' : 'normal');
+		var expectedHint = role === 'spoof'
+			? curSpoofIp
+			: (role === 'block' ? '127.0.0.1' : _('Upstream DNS normal IP'));
+
+		resultBox.style.color = '#555555';
+		resultBox.textContent = _('Querying %s via %s (expected: %s)...').format(domain, curSpoofIp, expectedHint);
+
+		var queryRole = (role === 'normal') ? 'block' : role;
+		return fs.exec('/usr/libexec/switch2-block/test_redirect.sh', [curSpoofIp, queryRole, domain]).then(function(res) {
+			var lineOut = ((res && ((res.stdout || '') + (res.stderr || ''))) || '').trim();
+			var lines = lineOut.split('\n');
+			var itemLine = '';
+			for (var i = 0; i < lines.length; i++) {
+				if (lines[i].trim().indexOf('ITEM|') === 0) {
+					itemLine = lines[i].trim();
+					break;
+				}
+			}
+			var parts = (itemLine || lineOut).split('|');
+			var actual = parts[4] || 'NONE';
+			var status = parts[5] || 'FAIL_NO_ANSWER';
+
+			if (role === 'spoof') {
+				if (status === 'OK') {
+					resultBox.style.color = '#2e7d32';
+					resultBox.textContent = _('[OK - Spoof] %s -> %s (matched rule: %s)').format(domain, actual, matchedSpoofRule);
+				} else {
+					resultBox.style.color = '#d9534f';
+					resultBox.textContent = _('[FAIL - Spoof] %s -> got %s, expected %s (rule: %s)').format(domain, actual, curSpoofIp, matchedSpoofRule);
+				}
+			} else if (role === 'block') {
+				if (status === 'OK') {
+					resultBox.style.color = '#2e7d32';
+					resultBox.textContent = _('[OK - Blocked] %s -> %s (matched 90DNS rule: %s)').format(domain, actual, matchedBlockRule);
+				} else {
+					resultBox.style.color = '#d9534f';
+					resultBox.textContent = _('[FAIL - Hijacked/Bypassed] %s -> got %s, expected 127.0.0.1 (rule: %s)').format(domain, actual, matchedBlockRule);
+				}
+			} else {
+				if (actual && actual !== 'NONE' && actual !== '127.0.0.1' && actual !== curSpoofIp) {
+					resultBox.style.color = '#2e7d32';
+					resultBox.textContent = _('[OK - Passthrough] %s -> %s (not in block/spoof list, resolved via upstream DNS)').format(domain, actual);
+				} else {
+					resultBox.style.color = '#f0ad4e';
+					resultBox.textContent = _('[Notice - Non-listed] %s -> %s').format(domain, actual);
+				}
+			}
+		}).catch(function(err) {
+			resultBox.style.color = '#d9534f';
+			resultBox.textContent = _('Query error: ') + (err.message || err);
 		});
 	},
 
@@ -1019,6 +1130,18 @@ return view.extend({
 			return this.handleTestRedirect(optRefs, s2, netDefaults, isFw4);
 		}, this);
 
+		o = s.taboption('general', form.DummyValue, '_custom_domain_test', _('Single Domain Resolution Test'));
+		o.rawhtml = true;
+		o.cfgvalue = function() {
+			return '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">' +
+				'<input type="text" id="sw2-custom-domain-input" class="cbi-input-text" style="width:280px; max-width:100%;" placeholder="eg. github.com" />' +
+				'<button type="button" id="sw2-custom-domain-btn" class="btn cbi-button cbi-button-action">' + _('Test Domain') + '</button>' +
+				'</div>' +
+				'<div id="sw2-custom-domain-result" style="margin-top:6px; font-family:monospace; font-size:12px; color:#555555;">' +
+				_('Enter a domain and click Test Domain to verify how nintendo_dns resolves it (Spoof / 90DNS Block / Upstream Passthrough).') +
+				'</div>';
+		};
+
 		spoofDomainOpt = s.taboption('domains', form.DynamicList, 'spoof_domain', _('Spoof / Connectivity Test Domains (-> Spoof Helper IP)'),
 			_('Used in both modes: redirected to Spoof Helper IP so Switch 2 / Switch 1 passes connection checks (e.g., ctest.p01.ctest.srv.nintendo.net, ctest.cdn.nintendo.net).'));
 		spoofDomainOpt.datatype = 'hostname';
@@ -1157,6 +1280,33 @@ return view.extend({
 			renderedNode = node;
 			var initialMode = uci.get('switch2-block', 'global', 'work_mode') || 'block_spoof';
 			var initialEnabled = uci.get('switch2-block', 'global', 'enabled') || '0';
+
+			var customInput = node.querySelector('#sw2-custom-domain-input');
+			var customBtn = node.querySelector('#sw2-custom-domain-btn');
+			var customRes = node.querySelector('#sw2-custom-domain-result');
+
+			if (customInput) {
+				var rememberedDomain = self.loadRememberedTestDomain();
+				if (rememberedDomain) {
+					customInput.value = rememberedDomain;
+				}
+				customInput.addEventListener('change', function() {
+					self.saveRememberedTestDomain(customInput.value);
+				});
+				customInput.addEventListener('keydown', function(ev) {
+					if (ev && ev.key === 'Enter') {
+						ev.preventDefault();
+						self.runCustomDomainTest(optRefs, s2, netDefaults, customInput, customRes);
+					}
+				});
+			}
+
+			if (customBtn) {
+				customBtn.addEventListener('click', function() {
+					self.runCustomDomainTest(optRefs, s2, netDefaults, customInput, customRes);
+				});
+			}
+
 			self.syncWorkModeState(node, initialMode, initialEnabled);
 
 			node.addEventListener('change', function() {
